@@ -5,6 +5,7 @@ from collections.abc import AsyncGenerator
 import redis.asyncio as redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.clients.pricing_api import PricingApiClient
 from app.db.redis import get_redis_client
 from app.db.session import async_session_factory
 from app.repositories.cache_repository import CacheRepository
@@ -39,6 +40,12 @@ async def get_cache_repository() -> AsyncGenerator[CacheRepository]:
     yield CacheRepository(client)
 
 
-async def get_redis() -> AsyncGenerator[redis.Redis]:
-    """Yield the shared Redis client."""
-    yield await get_redis_client()
+_pricing_client: PricingApiClient | None = None
+
+
+async def get_pricing_client() -> AsyncGenerator[PricingApiClient]:
+    """Yield the shared pricing API client."""
+    global _pricing_client
+    if _pricing_client is None:
+        _pricing_client = PricingApiClient()
+    yield _pricing_client
