@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Price List — {{ hotel_id }} / {{ program_id }}</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #1a365d;
+      --accent: #2b6cb0;
+      --border: #e2e8f0;
+      --text: #2d3748;
+      --muted: #718096;
+      --header-bg: #1a365d;
+      --header-text: #ffffff;
+      --row-alt: #f7fafc;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 2rem 1rem;
+    }
+    .container { max-width: 1100px; margin: 0 auto; }
+    header {
+      background: linear-gradient(135deg, var(--primary), var(--accent));
+      color: var(--header-text);
+      border-radius: 12px;
+      padding: 2rem;
+      margin-bottom: 2rem;
+      box-shadow: 0 4px 20px rgba(26, 54, 93, 0.2);
+    }
+    header h1 { font-size: 1.75rem; font-weight: 700; margin-bottom: 0.5rem; }
+    header p { opacity: 0.85; font-size: 0.95rem; }
+    .room-card {
+      background: var(--card);
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 1.5rem;
+      overflow: hidden;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    }
+    .room-header {
+      background: var(--header-bg);
+      color: var(--header-text);
+      padding: 0.75rem 1.25rem;
+      font-weight: 600;
+      font-size: 1rem;
+    }
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      background: #edf2f7;
+      color: var(--primary);
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 0.75rem 1rem;
+      text-align: right;
+      border-bottom: 2px solid var(--border);
+    }
+    th:first-child, td:first-child { text-align: left; }
+    td {
+      padding: 0.65rem 1rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.9rem;
+      text-align: right;
+    }
+    tr:nth-child(even) td { background: var(--row-alt); }
+    tr:last-child td { border-bottom: none; }
+    .price { font-variant-numeric: tabular-nums; font-weight: 500; }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin-top: 2rem;
+    }
+    @media (max-width: 600px) {
+      header h1 { font-size: 1.3rem; }
+      th, td { padding: 0.5rem 0.6rem; font-size: 0.8rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Hotel Price List</h1>
+      <p>Hotel: <strong>{{ hotel_id }}</strong> &nbsp;|&nbsp; Program: <strong>{{ program_id }}</strong></p>
+      {% if generated_at %}
+      <p>Generated: {{ generated_at }}</p>
+      {% endif %}
+    </header>
+
+    {% for room in rooms %}
+    <div class="room-card">
+      <div class="room-header">Room {{ room.room_id }}</div>
+      <table>
+        <thead>
+          <tr>
+            <th>Period</th>
+            <th>Whole</th>
+            <th>Place</th>
+            <th>Extra</th>
+            <th>Child</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for period in room.periods %}
+          <tr>
+            <td>{{ period.date_from }} — {{ period.date_to }}</td>
+            <td class="price">{{ period.whole }}</td>
+            <td class="price">{{ period.place }}</td>
+            <td class="price">{{ period.extra }}</td>
+            <td class="price">{{ period.child }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endfor %}
+
+    <footer>Price List Generator &copy; {{ year }}</footer>
+  </div>
+</body>
+</html>
