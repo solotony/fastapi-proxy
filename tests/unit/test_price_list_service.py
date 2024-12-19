@@ -9,6 +9,7 @@ import pytest
 from app.core.config import settings
 from app.models.enums import GenerationStatus
 from app.models.price_list_generation import PriceListGeneration
+from app.clients.redis_lock import RedisLock
 from app.repositories.cache_repository import CacheRepository
 from app.repositories.generation_repository import GenerationRepository
 from app.services.cache import CacheService
@@ -51,6 +52,7 @@ def price_list_service(
         cache_repo=cache_repo,
         generation_repo=generation_repo,
         task_publisher=fake_publisher,
+        redis_lock=RedisLock(fake_redis),  # type: ignore[arg-type]
     )
     return service, fake_publisher, cache_repo
 

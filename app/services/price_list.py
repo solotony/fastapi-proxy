@@ -6,6 +6,7 @@ from typing import Literal
 
 from app.core.logging import bind_log_context, get_logger
 from app.core.metrics import CACHE_HITS_TOTAL, CACHE_MISS_TOTAL, STALE_CACHE_HITS_TOTAL
+from app.clients.redis_lock import RedisLock
 from app.repositories.cache_repository import CacheRepository
 from app.repositories.generation_repository import GenerationRepository
 from app.services.cache import CacheService
@@ -52,11 +53,13 @@ class PriceListService:
         cache_repo: CacheRepository,
         generation_repo: GenerationRepository,
         task_publisher: TaskPublisher,
+        redis_lock: RedisLock,
     ) -> None:
         self._cache_service = cache_service
         self._cache_repo = cache_repo
         self._generation_repo = generation_repo
         self._task_publisher = task_publisher
+        self._redis_lock = redis_lock
 
     async def create_generation_task(
         self,
@@ -66,19 +69,20 @@ class PriceListService:
         """Create or return an existing generation task."""
         bind_log_context(hotel_id=hotel_id, program_id=program_id)
 
-        if await self._is_generation_active(hotel_id, program_id):
-            existing = await self._generation_repo.get_by_hotel_program(hotel_id, program_id)
-            task_id = existing.id if existing else uuid.uuid4()
-            logger.info("generation_already_active", task_id=str(task_id))
-            return PriceListAcceptedResult(kind="accepted", task_id=task_id)
+        async with self._redis_lock.acquire(hotel_id, program_id) as acquired:
+            if not acquired or await self._is_generation_active(hotel_id, program_id):
+                existing = await self._generation_repo.get_by_hotel_program(hotel_id, program_id)
+                task_id = existing.id if existing else uuid.uuid4()
+                logger.info("generation_already_active", task_id=str(task_id))
+                return PriceListAcceptedResult(kind="accepted", task_id=task_id)
 
-        record = await self._generation_repo.create_or_reset(hotel_id, program_id)
-        await self._cache_repo.set_processing(hotel_id, program_id)
-        await self._task_publisher.publish_generation_task(record.id, hotel_id, program_id)
+            record = await self._generation_repo.create_or_reset(hotel_id, program_id)
+            await self._cache_repo.set_processing(hotel_id, program_id)
+            await self._task_publisher.publish_generation_task(record.id, hotel_id, program_id)
 
-        bind_log_context(task_id=str(record.id))
-        logger.info("generation_task_created", task_id=str(record.id))
-        return PriceListAcceptedResult(kind="accepted", task_id=record.id)
+            bind_log_context(task_id=str(record.id))
+            logger.info("generation_task_created", task_id=str(record.id))
+            return PriceListAcceptedResult(kind="accepted", task_id=record.id)
 
     async def get_price_list(self, hotel_id: str, program_id: str) -> PriceListResult:
         """Retrieve a price list implementing stale-while-revalidate semantics."""
@@ -122,14 +126,15 @@ class PriceListService:
 
     async def trigger_background_refresh(self, hotel_id: str, program_id: str) -> None:
         """Enqueue a background refresh without blocking the caller."""
-        if await self._is_generation_active(hotel_id, program_id):
-            logger.info("background_refresh_skipped_already_active")
-            return
+        async with self._redis_lock.acquire(hotel_id, program_id) as acquired:
+            if not acquired or await self._is_generation_active(hotel_id, program_id):
+                logger.info("background_refresh_skipped_already_active")
+                return
 
-        record = await self._generation_repo.create_or_reset(hotel_id, program_id)
-        await self._cache_repo.set_processing(hotel_id, program_id)
-        await self._task_publisher.publish_generation_task(record.id, hotel_id, program_id)
-        logger.info("background_refresh_triggered", task_id=str(record.id))
+            record = await self._generation_repo.create_or_reset(hotel_id, program_id)
+            await self._cache_repo.set_processing(hotel_id, program_id)
+            await self._task_publisher.publish_generation_task(record.id, hotel_id, program_id)
+            logger.info("background_refresh_triggered", task_id=str(record.id))
 
     async def _is_generation_active(self, hotel_id: str, program_id: str) -> bool:
         """Check Redis and DB for an active generation."""
